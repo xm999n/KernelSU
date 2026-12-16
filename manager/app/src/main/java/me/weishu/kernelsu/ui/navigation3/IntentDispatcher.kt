@@ -167,8 +167,7 @@ fun IntentDispatcher(intentChannel: ReceiveChannel<Intent>) {
             val script = ScriptRepository.peekOneshot(uri)
             if (script != null) {
                 navigator.push(Route.ScriptRun(ScriptRunArg(uri, offerInstall = true, displayName = script.name)))
-            } else {
-                navigator.push(Route.Flash(FlashIt.FlashModules(listOf(uri))))
+            } else {                navigator.push(Route.Flash(FlashIt.FlashModules(listOf(uri))))
             }
         }
     }

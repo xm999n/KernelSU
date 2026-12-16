@@ -79,7 +79,7 @@ class NativeDocumentTest {
     }
 
     @Test
-    fun registryReadmeJumpsToAHiddenFootnoteAndBackAcrossLazyItems() {
+    fun documentJumpsToAHiddenFootnoteAndBackAcrossLazyItems() {
         val readme = buildString {
             append("<p>Read the <a href='#Footnote'>installation note</a>.</p>")
             append("<p id='user-content-reference'>Installation steps</p>")
@@ -96,7 +96,7 @@ class NativeDocumentTest {
         compose.setContent {
             CompositionLocalProvider(LocalUiMode provides UiMode.Miuix) {
                 KernelSUTheme {
-                    Readme(readme, baseUrl = "https://modules.kernelsu.org/")
+                    Readme(readme)
                 }
             }
         }
@@ -128,7 +128,7 @@ class NativeDocumentTest {
         compose.setContent {
             CompositionLocalProvider(LocalUiMode provides UiMode.Material, LocalUriHandler provides handler) {
                 KernelSUTheme {
-                    NativeDocumentContent(changelog, baseUrl = "https://modules.kernelsu.org/") {}
+                    NativeDocumentContent(changelog) {}
                 }
             }
         }
@@ -236,7 +236,7 @@ class NativeDocumentTest {
             CompositionLocalProvider(LocalUiMode provides UiMode.Miuix) {
                 KernelSUTheme {
                     Box(Modifier.width(260.dp)) {
-                        NativeDocumentContent(readme, baseUrl = null) {}
+                        NativeDocumentContent(readme) {}
                     }
                 }
             }
@@ -332,7 +332,7 @@ class NativeDocumentTest {
                 </details>
             """.trimIndent()
             compose.setContent {
-                KernelSUTheme { NativeDocumentContent(html, baseUrl = null) {} }
+                KernelSUTheme { NativeDocumentContent(html) {} }
             }
             val expectedHeight = with(compose.density) { 2.dp.toPx() }
             val image = compose.onNodeWithContentDescription("Loaded image")
@@ -362,7 +362,7 @@ class NativeDocumentTest {
                 KernelSUTheme {
                     surface = MiuixTheme.colorScheme.surface
                     Box(Modifier.width(240.dp).background(surface)) {
-                        NativeDocumentContent("<p><code>$hash</code></p>", baseUrl = null) {}
+                        NativeDocumentContent("<p><code>$hash</code></p>") {}
                     }
                 }
             }
@@ -386,7 +386,7 @@ class NativeDocumentTest {
         """.trimIndent()
         compose.setContent {
             KernelSUTheme {
-                Box(Modifier.width(380.dp)) { NativeDocumentContent(html, baseUrl = null) {} }
+                Box(Modifier.width(380.dp)) { NativeDocumentContent(html) {} }
             }
         }
         compose.waitUntil(5_000) {
@@ -437,7 +437,7 @@ class NativeDocumentTest {
             </svg>
         """.trimIndent()
         compose.setContent {
-            KernelSUTheme { NativeDocumentContent("<p>$svg</p>", baseUrl = null) {} }
+            KernelSUTheme { NativeDocumentContent("<p>$svg</p>") {} }
         }
         compose.waitUntil(5_000) {
             val node = compose.onAllNodesWithContentDescription("Inline SVG")
@@ -480,7 +480,7 @@ class NativeDocumentTest {
         compose.setContent {
             KernelSUTheme {
                 CompositionLocalProvider(LocalColorMode provides 1) {
-                    NativeDocumentContent(markdown, baseUrl = null, isMarkdown = true) {}
+                    NativeDocumentContent(markdown, isMarkdown = true) {}
                 }
             }
         }
@@ -526,7 +526,7 @@ class NativeDocumentTest {
         compose.setContent {
             KernelSUTheme(uiMode = UiMode.Miuix) {
                 HorizontalPager(rememberPagerState(pageCount = { 2 }), Modifier.width(width)) { page ->
-                    if (page == 0) NativeDocumentContent(html, baseUrl = null) {}
+                    if (page == 0) NativeDocumentContent(html) {}
                     else BasicText("Next page")
                 }
             }
@@ -536,12 +536,11 @@ class NativeDocumentTest {
     @Composable
     private fun Readme(
         content: String?,
-        baseUrl: String? = null,
         initialIndex: Int = 0,
         pending: @Composable () -> Unit = {},
     ) {
         LazyDocumentColumn(
-            content, baseUrl, rememberLazyListState(initialFirstVisibleItemIndex = initialIndex),
+            content, rememberLazyListState(initialFirstVisibleItemIndex = initialIndex),
             PaddingValues(0.dp), Modifier.fillMaxSize(),
         ) { pending() }
     }

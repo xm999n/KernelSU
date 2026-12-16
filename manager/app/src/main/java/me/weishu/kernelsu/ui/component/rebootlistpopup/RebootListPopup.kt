@@ -4,14 +4,11 @@ import android.content.Context
 import android.os.PowerManager
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
-import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.util.reboot
 
 data class RebootListOption(
@@ -31,7 +28,6 @@ fun getRebootListOption(): List<RebootListOption> {
         if (isRebootingUserspaceSupported) {
             add(RebootListOption(R.string.reboot_userspace, "userspace"))
         }
-        add(RebootListOption(R.string.reboot_soft, "soft_reboot"))
         add(RebootListOption(R.string.reboot_recovery, "recovery"))
         add(RebootListOption(R.string.reboot_bootloader, "bootloader"))
         add(RebootListOption(R.string.reboot_download, "download"))
@@ -39,21 +35,10 @@ fun getRebootListOption(): List<RebootListOption> {
     }
 }
 
-/** Reboots on selection, but confirms first in jailbreak mode where a plain reboot drops root. */
 @Composable
 fun rememberRebootAction(): (String) -> Unit {
-    val title = stringResource(R.string.reboot)
-    val message = stringResource(R.string.jailbreak_reboot_warning)
-    val confirmDialog = rememberConfirmDialog(onConfirm = { reboot() })
-
-    return remember(title, message, confirmDialog) {
-        { reason ->
-            if (Natives.isLateLoadMode && reason.isEmpty()) {
-                confirmDialog.showConfirm(title = title, content = message)
-            } else {
-                reboot(reason)
-            }
-        }
+    return { reason ->
+        reboot(reason)
     }
 }
 

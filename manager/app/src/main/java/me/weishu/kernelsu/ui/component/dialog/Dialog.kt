@@ -35,9 +35,6 @@ interface ConfirmDialogVisuals : Parcelable {
     val isHtml: Boolean
     val confirm: String?
     val dismiss: String?
-
-    /** Registry-hosted content whose images are restricted to the registry origin. */
-    val isRestricted: Boolean get() = false
 }
 
 @Parcelize
@@ -48,7 +45,6 @@ internal data class ConfirmDialogVisualsImpl(
     override val isHtml: Boolean,
     override val confirm: String?,
     override val dismiss: String?,
-    override val isRestricted: Boolean = false,
 ) : ConfirmDialogVisuals {
     companion object {
         val Empty: ConfirmDialogVisuals = ConfirmDialogVisualsImpl("", "", isMarkdown = false, isHtml = false, confirm = null, dismiss = null)
@@ -82,7 +78,6 @@ interface ConfirmDialogHandle : DialogHandle {
         html: Boolean = false,
         confirm: String? = null,
         dismiss: String? = null,
-        restricted: Boolean = false,
     )
 
     suspend fun awaitConfirm(
@@ -92,7 +87,6 @@ interface ConfirmDialogHandle : DialogHandle {
         html: Boolean = false,
         confirm: String? = null,
         dismiss: String? = null,
-        restricted: Boolean = false,
     ): ConfirmResult
 }
 
@@ -255,10 +249,9 @@ private class ConfirmDialogHandleImpl(
         html: Boolean,
         confirm: String?,
         dismiss: String?,
-        restricted: Boolean,
     ) {
         coroutineScope.launch {
-            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, restricted))
+            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss))
             show()
         }
     }
@@ -270,10 +263,9 @@ private class ConfirmDialogHandleImpl(
         html: Boolean,
         confirm: String?,
         dismiss: String?,
-        restricted: Boolean,
     ): ConfirmResult {
         coroutineScope.launch {
-            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, restricted))
+            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss))
             show()
         }
         return awaitResult()

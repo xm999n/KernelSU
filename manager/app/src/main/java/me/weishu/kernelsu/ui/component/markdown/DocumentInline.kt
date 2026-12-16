@@ -92,7 +92,7 @@ internal fun DocumentText(
             val documentWidth = LocalDocumentWidth.current
             for ((index, part) in parts.withIndex()) {
                 if (part !is InlinePart.Image) continue
-                val image = rememberDocumentImage(part.element, renderer.baseUrl, renderer.imageSelections, maxWidth, documentWidth, style.color)
+                val image = rememberDocumentImage(part.element, renderer.imageSelections, maxWidth, documentWidth, style.color)
                 objects[index] = remember(part, renderer, image, density) {
                     val img = if (part.element.normalName() == "picture") part.element.selectFirst("img") else part.element
                     val vertical = when (img?.attr("align")) {

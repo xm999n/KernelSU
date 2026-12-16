@@ -2,7 +2,6 @@ package me.weishu.kernelsu.data.repository
 
 interface SettingsRepository {
     var uiMode: String
-    var checkUpdate: Boolean
     var checkModuleUpdate: Boolean
     var themeMode: Int
     var miuixMonet: Boolean
@@ -20,16 +19,13 @@ interface SettingsRepository {
     var pageScale: Float
     var moduleDescriptionMaxLines: Int
     var enableWebDebugging: Boolean
+    var blockScreenshots: Boolean
     var moduleSortEnabledFirst: Boolean
     var moduleSortActionFirst: Boolean
-    /** Name of the [me.weishu.kernelsu.ui.screen.modulerepo.RepoSort] entry. */
-    var moduleRepoSortOrder: String
     var superuserShowSystemApps: Boolean
     var superuserShowOnlyPrimaryUserApps: Boolean
     var superuserSortOption: Int
     var suLogFilters: Set<String>?
-    var autoJailbreak: Boolean
-    var useSoftReboot: Boolean
     val intentToken: String
 
     suspend fun getSuCompatStatus(): String
@@ -52,10 +48,6 @@ interface SettingsRepository {
     suspend fun getSulogValue(): Long?
     fun setSulogEnabled(enabled: Boolean): Boolean
 
-    suspend fun getAdbRootStatus(): String
-    suspend fun getAdbRootPersistValue(): Long?
-    suspend fun getAdbRootValue(): Long?
-    fun setAdbRootEnabled(enabled: Boolean): Boolean
     suspend fun getShellSuAdbOnlyStatus(): String
     suspend fun getShellSuAdbOnlyPersistValue(): Long?
     suspend fun getShellSuAdbOnlyValue(): Long?
@@ -63,8 +55,6 @@ interface SettingsRepository {
 
     fun isDefaultUmountModules(): Boolean
     fun setDefaultUmountModules(enabled: Boolean): Boolean
-
-    fun isLkmMode(): Boolean
 
     fun execKsudFeatureSave()
 }

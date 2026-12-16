@@ -1,5 +1,8 @@
 package me.weishu.kernelsu.ui.screen.settings
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -8,14 +11,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.KsuIsValid
@@ -24,10 +30,9 @@ import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
-import me.weishu.kernelsu.ui.component.miuix.SendLogDialog
-import me.weishu.kernelsu.ui.component.uninstalldialog.UninstallDialog
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
+import me.weishu.kernelsu.ui.util.getBugreportFile
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
@@ -40,6 +45,8 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * @author weishu
@@ -54,9 +61,28 @@ fun SettingPagerMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val loadingDialog = rememberLoadingDialog()
-    val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
-    val showSendLogDialog = rememberSaveable { mutableStateOf(false) }
+    val logSavedText = stringResource(R.string.log_saved)
+    val saveLogLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gzip")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            loadingDialog.show()
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        getBugreportFile(context).inputStream().use { it.copyTo(output) }
+                    }
+                }
+            } finally {
+                loadingDialog.hide()
+            }
+            Toast.makeText(context, logSavedText, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -93,12 +119,6 @@ fun SettingPagerMiuix(
                             .padding(top = 12.dp)
                             .fillMaxWidth(),
                     ) {
-                        SwitchPreference(
-                            title = stringResource(id = R.string.settings_check_update),
-                            summary = stringResource(id = R.string.settings_check_update_summary),
-                            checked = uiState.checkUpdate,
-                            onCheckedChange = actions.onSetCheckUpdate
-                        )
                         KsuIsValid {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_module_check_update),
@@ -121,6 +141,12 @@ fun SettingPagerMiuix(
                             items = UiMode.entries.map { it.name },
                             selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
                             onSelectedIndexChange = actions.onSetUiModeIndex
+                        )
+                        SwitchPreference(
+                            title = stringResource(id = R.string.settings_block_screenshots),
+                            summary = stringResource(id = R.string.settings_block_screenshots_summary),
+                            checked = uiState.blockScreenshots,
+                            onCheckedChange = actions.onSetBlockScreenshots
                         )
                         ArrowPreference(
                             title = stringResource(id = R.string.settings_theme),
@@ -214,20 +240,6 @@ fun SettingPagerMiuix(
                                 onCheckedChange = actions.onSetSulogEnabled
                             )
 
-                            val adbRootSummary = when (uiState.adbRootStatus) {
-                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                                else -> stringResource(id = R.string.settings_adb_root_summary)
-                            }
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_adb_root),
-                                summary = adbRootSummary,
-                                enabled = uiState.adbRootStatus == "supported",
-                                checked = uiState.isAdbRootEnabled,
-                                onCheckedChange = actions.onSetAdbRootEnabled
-                            )
-
                             val shellSuAdbOnlySummary = when (uiState.shellSuAdbOnlyStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
                                 "managed" -> stringResource(id = R.string.feature_status_managed_summary)
@@ -240,13 +252,6 @@ fun SettingPagerMiuix(
                                 enabled = uiState.shellSuAdbOnlyStatus == "supported",
                                 checked = uiState.isShellSuAdbOnlyEnabled,
                                 onCheckedChange = actions.onSetShellSuAdbOnlyEnabled
-                            )
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_soft_reboot),
-                                summary = stringResource(id = R.string.settings_soft_reboot_summary),
-                                enabled = !uiState.isLateLoadMode,
-                                checked = uiState.isLateLoadMode || uiState.useSoftReboot,
-                                onCheckedChange = actions.onSetUseSoftReboot
                             )
                         }
 
@@ -268,55 +273,24 @@ fun SettingPagerMiuix(
                                 checked = uiState.enableWebDebugging,
                                 onCheckedChange = actions.onSetEnableWebDebugging
                             )
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_auto_jailbreak),
-                                summary = stringResource(id = R.string.settings_auto_jailbreak_summary),
-                                enabled = uiState.isLateLoadMode,
-                                checked = uiState.autoJailbreak,
-                                onCheckedChange = actions.onSetAutoJailbreak
-                            )
-                        }
-                    }
-
-                    if (uiState.isLkmMode) {
-                        Card(
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .fillMaxWidth(),
-                        ) {
-                            val uninstall = stringResource(id = R.string.settings_uninstall)
-                            ArrowPreference(
-                                title = uninstall,
-                                enabled = !uiState.isLateLoadMode,
-                                onClick = { showUninstallDialog.value = true },
-                            )
-                            UninstallDialog(
-                                show = showUninstallDialog.value,
-                                onDismissRequest = { showUninstallDialog.value = false }
-                            )
                         }
                     }
 
                     Card(
                         modifier = Modifier
-                            .padding(vertical = 12.dp)
+                            .padding(top = 12.dp)
                             .fillMaxWidth(),
                     ) {
                         ArrowPreference(
-                            title = stringResource(id = R.string.send_log),
-                            onClick = { showSendLogDialog.value = true },
-                        )
-                        SendLogDialog(
-                            show = showSendLogDialog.value,
-                            onDismissRequest = { showSendLogDialog.value = false },
-                            loadingDialog = loadingDialog
-                        )
-                        val about = stringResource(id = R.string.about)
-                        ArrowPreference(
-                            title = about,
-                            onClick = actions.onOpenAbout,
+                            title = stringResource(id = R.string.save_log),
+                            onClick = {
+                                val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH_mm")
+                                val current = LocalDateTime.now().format(formatter)
+                                saveLogLauncher.launch("KernelSU_bugreport_${current}.tar.gz")
+                            },
                         )
                     }
+
                     Spacer(Modifier.height(bottomInnerPadding))
                 }
             }

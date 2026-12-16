@@ -89,7 +89,7 @@ class ScriptPackageTest {
 
     @Test
     fun normalizesEntryNames() {
-        // Like ksud's zip crate and the registry validator: empty and "." segments are dropped.
+        // Like ksud's zip crate: empty and "." segments are dropped.
         assertEquals("a/b", ScriptPackage.normalizeEntryName("a/b"))
         assertEquals("dir", ScriptPackage.normalizeEntryName("dir/"))
         assertEquals("action.sh", ScriptPackage.normalizeEntryName("./action.sh"))
@@ -196,7 +196,7 @@ class ScriptPackageTest {
         assertReason(ScriptPackageException.Reason.TOO_LARGE) { ScriptPackage.extract(z, dest) }
         assertFalse(dest.exists())
 
-        // params.json is capped at 64 KiB, like the registry validator.
+        // params.json is capped at 64 KiB.
         val padded = """{"schemaVersion":1,"params":[]}""".padEnd(ScriptPackage.MAX_PARAMS_BYTES + 1, ' ')
         assertReason(ScriptPackageException.Reason.TOO_LARGE) { ScriptPackage.validate(validZip(file("params.json", padded))) }
 

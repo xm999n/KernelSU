@@ -49,7 +49,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import me.weishu.kernelsu.data.registry.RegistryUrls
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
@@ -134,7 +133,6 @@ internal class DocumentImage internal constructor(
 @Composable
 internal fun rememberDocumentImage(
     element: Element,
-    baseUrl: String?,
     selections: DocumentImageSelections,
     availableWidth: Dp,
     documentWidth: Dp = availableWidth,
@@ -159,17 +157,16 @@ internal fun rememberDocumentImage(
         }
     }
     val alt = remember(element, img) {
-        // The registry may rewrite a remote picture fallback to an image-link or plain text.
         val label = if (svg == null) img?.attr("alt") ?: element.text()
         else if (svg.attr("aria-hidden") == "true") ""
         else svg.attr("aria-label").ifBlank { svg.children().firstOrNull { it.normalName() == "title" }?.text().orEmpty() }
         label.replace(htmlWhitespace, " ").trim()
     }
     val svgColor = if (svg == null) 0 else currentColor.toArgb() and 0xffffff
-    val candidates = remember(element, img, baseUrl, viewport, maxWidth, svgColor) {
+    val candidates = remember(element, img, viewport, maxWidth, svgColor) {
         if (svg != null) {
             listOf(ImageCandidate(ImageReference.InlineSvg(svg, svgColor), 1f, imageDimensions(svg, null, maxWidth, viewport.height)))
-        } else findImageCandidates(element, img, baseUrl, viewport, maxWidth)
+        } else findImageCandidates(element, img, viewport, maxWidth)
     }
     val preferredIndex = remember(candidates, selections, element) {
         val preferred = candidates.firstOrNull()?.reference?.let { selections.get(element, it) }
@@ -253,7 +250,7 @@ private fun LoadedDocumentImage.displaySize(maxWidth: Float): DpSize {
 }
 
 internal sealed interface ImageReference {
-    data class Network(val url: HttpUrl, val registryOrigin: String?) : ImageReference
+    data class Network(val url: HttpUrl) : ImageReference
     data class Inline(val data: String, val mimeType: String) : ImageReference
     data class InlineSvg(val element: Element, val color: Int) : ImageReference
 }
@@ -274,11 +271,9 @@ private fun imageDimensions(source: Element, fallback: Element?, width: Float, h
 private fun findImageCandidates(
     element: Element,
     img: Element?,
-    baseUrl: String?,
     viewport: ImageViewport,
     slotWidth: Float,
 ): List<ImageCandidate> {
-    val base = baseUrl?.toHttpUrlOrNull()
     val result = ArrayList<ImageCandidate>()
     val seen = HashSet<ImageReference>()
     fun addCandidates(source: Element, defaultSrc: ImageReference?) {
@@ -286,7 +281,7 @@ private fun findImageCandidates(
         val displayWidth = dimensions.width?.coerceAtMost(slotWidth) ?: slotWidth
         val autoWidth = displayWidth.takeIf { img?.attr("loading").equals("lazy", ignoreCase = true) }
         val sourceSize = resolveImageSourceSize(source.attr("sizes"), viewport, autoWidth) ?: displayWidth
-        val srcset = parseSrcset(source.attr("srcset"), sourceSize) { resolveImageReference(it, base, baseUrl) }
+        val srcset = parseSrcset(source.attr("srcset"), sourceSize) { resolveImageReference(it) }
         // The img src is the implicit 1x candidate for an x-descriptor set.
         val options = if (defaultSrc != null && srcset.none { it.widthBased || it.scale == 1f }) {
             srcset + ResponsiveImage(defaultSrc, 1f, widthBased = false)
@@ -311,7 +306,7 @@ private fun findImageCandidates(
             if (result.size > before && ++sourceGroups == 8) break
         }
     }
-    if (img != null) addCandidates(img, resolveImageReference(img.attr("src"), base, baseUrl))
+    if (img != null) addCandidates(img, resolveImageReference(img.attr("src")))
     return result
 }
 
@@ -516,7 +511,7 @@ private fun supportedSourceType(raw: String): Boolean {
     return type.isEmpty() || type == SVG_MIME || (type in rasterMimeTypes && ImageDecoder.isMimeTypeSupported(type))
 }
 
-private fun resolveImageReference(raw: String, base: HttpUrl?, registryOrigin: String?): ImageReference? {
+private fun resolveImageReference(raw: String): ImageReference? {
     if (raw.length > MAX_DATA_URL) return null
     val normalized = raw.trim { it <= ' ' }.replace(urlWhitespace, "")
     if (normalized.startsWith("data:", ignoreCase = true)) {
@@ -529,11 +524,11 @@ private fun resolveImageReference(raw: String, base: HttpUrl?, registryOrigin: S
         val data = normalized.substring(comma + 1)
         return if (dataCharacters.matches(data)) ImageReference.Inline(data, type) else null
     }
-    val url = resolveHttpImage(normalized, base, registryOrigin) ?: return null
-    return ImageReference.Network(url, registryOrigin)
+    val url = resolveHttpImage(normalized) ?: return null
+    return ImageReference.Network(url)
 }
 
-private fun resolveHttpImage(normalized: String, base: HttpUrl?, registryOrigin: String?): HttpUrl? {
+private fun resolveHttpImage(normalized: String): HttpUrl? {
     if (normalized.isEmpty() || normalized.startsWith('#') || normalized.length > MAX_URL ||
         normalized.any { it < ' ' || it == '\u007f' || it == '\\' }
     ) return null
@@ -543,14 +538,13 @@ private fun resolveHttpImage(normalized: String, base: HttpUrl?, registryOrigin:
         return null
     }
     if (uri.isOpaque || uri.rawUserInfo != null || ((uri.isAbsolute || uri.rawAuthority != null) && uri.host == null)) return null
-    val resolved = (base?.resolve(normalized) ?: normalized.toHttpUrlOrNull()) ?: return null
-    if (!allowedImageUrl(resolved, registryOrigin)) return null
+    val resolved = normalized.toHttpUrlOrNull() ?: return null
+    if (!allowedImageUrl(resolved)) return null
     return if (resolved.fragment == null) resolved else resolved.newBuilder().fragment(null).build()
 }
 
-private fun allowedImageUrl(url: HttpUrl, registryOrigin: String?): Boolean =
-    url.encodedUsername.isEmpty() && url.encodedPassword.isEmpty() &&
-        (registryOrigin == null || RegistryUrls.isAllowedRestrictedResource(url.toString(), registryOrigin))
+private fun allowedImageUrl(url: HttpUrl): Boolean =
+    url.encodedUsername.isEmpty() && url.encodedPassword.isEmpty()
 
 private val documentImageClient by lazy {
     ksuApp.okhttpClient.newBuilder()
@@ -558,15 +552,14 @@ private val documentImageClient by lazy {
         .followSslRedirects(false)
         .addInterceptor { chain ->
             var request = chain.request()
-            val origin = request.tag(ImageReference.Network::class.java)?.registryOrigin
             repeat(6) {
                 // An application interceptor checks the hop before either the cache or a connection.
-                if (!allowedImageUrl(request.url, origin)) throw IOException("Blocked document image URL")
+                if (!allowedImageUrl(request.url)) throw IOException("Blocked document image URL")
                 val response = chain.proceed(request)
                 if (response.code !in redirectCodes) return@addInterceptor response
                 val next = response.use {
                     it.header("Location")?.trim { ch -> ch <= ' ' }?.replace(urlWhitespace, "")?.let { location ->
-                        resolveHttpImage(location, request.url, origin)
+                        resolveHttpImage(location)
                     }
                 } ?: throw IOException("Blocked document image redirect")
                 request = request.newBuilder().url(next).build()
@@ -601,14 +594,14 @@ internal sealed interface DocumentImageFrame {
     ) : DocumentImageFrame
 }
 
-// The app's bounded HTTP cache retains encoded downloads. Cache decoded registry bitmaps only;
+// The app's bounded HTTP cache retains encoded downloads. Cache decoded bitmaps only;
 // animated drawables have mutable callbacks and must belong to a single composition.
 private val rasterCache = object : LruCache<ImageReference.Network, DocumentImageFrame.Raster>(16 * 1024 * 1024) {
     override fun sizeOf(key: ImageReference.Network, value: DocumentImageFrame.Raster) = value.byteCount
 }
 
 private fun cachedImage(reference: ImageReference): DocumentImageFrame.Raster? =
-    (reference as? ImageReference.Network)?.takeIf { it.registryOrigin != null }?.let(rasterCache::get)
+    (reference as? ImageReference.Network)?.let(rasterCache::get)
 
 private data class ImagePayload(val bytes: ByteArray, val mimeType: String? = null)
 
@@ -667,7 +660,7 @@ private suspend fun loadDocumentImage(reference: ImageReference): DocumentImageF
                     ImagePayload(svg.outerHtml().encodeToByteArray(), SVG_MIME)
                 }
                 is ImageReference.Network -> {
-                    val request = Request.Builder().url(reference.url).tag(ImageReference.Network::class.java, reference).build()
+                    val request = Request.Builder().url(reference.url).build()
                     documentImageClient.newCall(request).readBody { body ->
                         val contentType = body.contentType()
                         val svg = if (contentType?.type == "image") contentType.subtype == "svg+xml"
@@ -680,7 +673,7 @@ private suspend fun loadDocumentImage(reference: ImageReference): DocumentImageF
             }
             val frame = if (payload.mimeType == SVG_MIME) decodeDocumentSvg(payload.bytes)
             else decodeDocumentRaster(payload.bytes, payload.mimeType)
-            if (frame is DocumentImageFrame.Raster && reference is ImageReference.Network && reference.registryOrigin != null) {
+            if (frame is DocumentImageFrame.Raster && reference is ImageReference.Network) {
                 rasterCache.put(reference, frame)
             }
             frame

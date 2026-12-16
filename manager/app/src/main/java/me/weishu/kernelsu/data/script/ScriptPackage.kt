@@ -73,8 +73,7 @@ object ScriptPackage {
     fun isValidModuleId(id: String): Boolean = id.length in 2..64 && MODULE_ID.matches(id)
 
     /**
-     * Java properties, like ksud (java-properties crate) and the registry validator read
-     * module.prop: `=`, `:` or whitespace separators, escapes, continuation lines, the last
+     * Java properties, like ksud (java-properties crate) reads module.prop: `=`, `:` or whitespace separators, escapes, continuation lines, the last
      * duplicate wins. A UTF-8 BOM is dropped.
      */
     fun parseModuleProp(text: String): Map<String, String> {
@@ -96,7 +95,7 @@ object ScriptPackage {
     }
 
     /**
-     * The path [name] extracts to, normalized like ksud's zip crate and the registry validator:
+     * The path [name] extracts to, normalized like ksud's zip crate:
      * empty and `.` segments are dropped (`./a//b` -> `a/b`, `./` -> `""`, the root). Throws for
      * an absolute path, a `..` segment, a backslash or a control character.
      */

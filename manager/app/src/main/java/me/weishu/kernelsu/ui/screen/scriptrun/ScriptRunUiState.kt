@@ -12,8 +12,6 @@ import me.weishu.kernelsu.data.script.ScriptRunRecord
 @Parcelize
 data class ScriptRunArg(
     val uri: Uri,
-    /** Registry flow: the ZIP must be a verified registry download with this module.prop id. */
-    val registryId: String? = null,
     /** Local ZIP from "install from storage": also offer installing it as a module. */
     val offerInstall: Boolean = false,
     /** Shown in the title area until module.prop has been read. */

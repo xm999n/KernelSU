@@ -13,12 +13,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.data.registry.DownloadVerificationException
 import me.weishu.kernelsu.data.script.ReleasedException
 import me.weishu.kernelsu.data.script.ScriptCommand
 import me.weishu.kernelsu.data.script.ScriptPackageException
 import me.weishu.kernelsu.data.script.ScriptRepository
-import me.weishu.kernelsu.data.script.UnverifiedScriptException
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.screen.scriptrun.ScriptRunArg
 import me.weishu.kernelsu.ui.screen.scriptrun.ScriptRunPhase
@@ -56,7 +54,7 @@ class ScriptRunViewModel : ViewModel() {
         val token = UUID.randomUUID().toString()
         owner = token
         prepareJob = viewModelScope.launch {
-            runCatching { ScriptRepository.prepare(arg.uri, arg.registryId, token) }
+            runCatching { ScriptRepository.prepare(arg.uri, token) }
                 .onSuccess { prepared ->
                     // Superseded or left: releaseExtraction() already released this token.
                     if (owner != token) return@onSuccess
@@ -169,8 +167,6 @@ class ScriptRunViewModel : ViewModel() {
     private fun errorMessage(e: Throwable): String {
         val res = ksuApp.resources
         return when (e) {
-            is UnverifiedScriptException -> res.getString(R.string.script_error_unverified)
-            is DownloadVerificationException -> res.getString(R.string.script_error_verify_failed)
             is ScriptPackageException -> when (e.reason) {
                 ScriptPackageException.Reason.CORRUPT -> res.getString(R.string.script_error_corrupt)
                 ScriptPackageException.Reason.UNSAFE_ENTRY -> res.getString(R.string.script_error_unsafe)
@@ -178,7 +174,7 @@ class ScriptRunViewModel : ViewModel() {
                 ScriptPackageException.Reason.MISSING_MODULE_PROP -> res.getString(R.string.script_error_missing_prop)
                 ScriptPackageException.Reason.NOT_ONESHOT -> res.getString(R.string.script_error_not_oneshot)
                 ScriptPackageException.Reason.INVALID_ID -> res.getString(R.string.script_error_invalid_id)
-                ScriptPackageException.Reason.ID_MISMATCH -> res.getString(R.string.script_error_id_mismatch)
+                ScriptPackageException.Reason.ID_MISMATCH -> res.getString(R.string.script_error_invalid_id)
                 ScriptPackageException.Reason.MISSING_ACTION -> res.getString(R.string.script_error_missing_action)
                 ScriptPackageException.Reason.INVALID_PARAMS ->
                     res.getString(R.string.script_error_params, e.cause?.message ?: e.message.orEmpty())

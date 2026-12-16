@@ -87,43 +87,6 @@ fun FlashScreenMiuix(
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blockVolumeKeys: (KeyEvent) -> Boolean = { it.key == Key.VolumeDown || it.key == Key.VolumeUp }
 
-    val countdown = rememberJailbreakWarningCountdown(state.showJailbreakWarning)
-    val cancelFocus = remember { FocusRequester() }
-    val confirmFocus = remember { FocusRequester() }
-    ModalGlassDialog(
-        show = state.showJailbreakWarning,
-        initialFocus = cancelFocus,
-        lastFocus = if (countdown == 0) confirmFocus else cancelFocus,
-        modifier = Modifier.onPreviewKeyEvent(blockVolumeKeys),
-        title = stringResource(android.R.string.dialog_alert_title),
-        summary = stringResource(R.string.jailbreak_flash_warning),
-        onDismissRequest = actions.onDismissJailbreakWarning,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassDialogButton(
-                modifier = Modifier.weight(1f).dialogActionFocus(cancelFocus),
-                onClick = actions.onDismissJailbreakWarning,
-            ) {
-                Text(stringResource(android.R.string.cancel), style = MiuixTheme.textStyles.button)
-            }
-            GlassDialogButton(
-                modifier = Modifier.weight(1f).dialogActionFocus(confirmFocus, enabled = countdown == 0),
-                enabled = countdown == 0,
-                onClick = actions.onConfirmJailbreakWarning,
-                role = GlassDialogButtonRole.Primary,
-            ) {
-                Text(
-                    if (countdown > 0) {
-                        stringResource(R.string.jailbreak_flash_warning_countdown, countdown)
-                    } else {
-                        stringResource(R.string.install_next)
-                    },
-                    style = MiuixTheme.textStyles.button
-                )
-            }
-        }
-    }
-
     Scaffold(
         topBar = {
             TopBar(
@@ -157,7 +120,7 @@ fun FlashScreenMiuix(
                         } else {
                             Icon(
                                 if (isRebootAction) Icons.Rounded.Refresh else Icons.Rounded.Close,
-                                if (isRebootAction) stringResource(id = state.rebootLabelRes) else stringResource(id = R.string.close),
+                                if (isRebootAction) stringResource(id = R.string.reboot) else stringResource(id = R.string.close),
                                 Modifier.size(28.dp),
                                 tint = colorScheme.onPrimary
                             )

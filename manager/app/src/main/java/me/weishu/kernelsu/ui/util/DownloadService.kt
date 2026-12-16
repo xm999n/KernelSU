@@ -24,17 +24,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.data.registry.DownloadVerificationException
-import me.weishu.kernelsu.data.registry.ExpectedFile
-import me.weishu.kernelsu.data.registry.RegistryDownloadStore
-import me.weishu.kernelsu.data.registry.RegistryUrls
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.MainActivity
 import okhttp3.Call
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
 import java.io.IOException
 import java.net.URLConnection
 import java.util.concurrent.ConcurrentHashMap
@@ -62,8 +56,6 @@ class DownloadService : Service() {
         const val EXTRA_FILE_NAME = "fileName"
         const val EXTRA_DOWNLOAD_ID = "downloadId"
         const val EXTRA_MODULE_URI = "moduleUri"
-        const val EXTRA_EXPECTED_SIZE = "expectedSize"
-        const val EXTRA_EXPECTED_SHA256 = "expectedSha256"
         const val EXTRA_TARGET_PATH = "targetPath"
         const val EXTRA_MIME_TYPE = "mimeType"
         const val EXTRA_COOKIE = "cookie"
@@ -72,7 +64,6 @@ class DownloadService : Service() {
         const val EXTRA_DELETE_FILE_ON_DISMISS = "deleteFileOnDismiss"
 
         private const val COMPLETION_NOTIFICATION_ID_BASE = 100000
-        private const val REGISTRY_DOWNLOAD_MAX_AGE_MS = 24L * 60 * 60 * 1000
     }
 
     private val activeJobs = ConcurrentHashMap<Int, Job>()
@@ -112,10 +103,7 @@ class DownloadService : Service() {
                     startForeground(downloadId, notification)
                 }
 
-                val expectedSha256 = intent.getStringExtra(EXTRA_EXPECTED_SHA256)
-                val expectedSize = intent.getLongExtra(EXTRA_EXPECTED_SIZE, -1L)
-                val expected = expectedSha256?.let { ExpectedFile(expectedSize, it) }
-                startDownload(downloadId, url, fileName, mimeType, cookie, userAgent, completionAction, expected)
+                startDownload(downloadId, url, fileName, mimeType, cookie, userAgent, completionAction)
             }
 
             ACTION_CANCEL -> {
@@ -142,24 +130,6 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    /**
-     * Registry downloads ([expected] != null) may only come from GitHub Release download URLs
-     * and their CDN redirect targets; every hop is checked.
-     */
-    private fun registryClient(): OkHttpClient = ksuApp.okhttpClient.newBuilder()
-        .followSslRedirects(false)
-        .addNetworkInterceptor { chain ->
-            val requestUrl = chain.request().url
-            if (!RegistryUrls.isAllowedDownloadHop(requestUrl.toString())) {
-                throw DownloadVerificationException(
-                    DownloadVerificationException.Reason.URL_NOT_ALLOWED,
-                    "Download host not allowed: ${requestUrl.host}"
-                )
-            }
-            chain.proceed(chain.request())
-        }
-        .build()
-
     private fun startDownload(
         id: Int,
         url: String,
@@ -168,16 +138,12 @@ class DownloadService : Service() {
         cookie: String?,
         userAgent: String?,
         completionAction: DownloadCompletionAction,
-        expected: ExpectedFile?,
     ) {
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var pendingUri: Uri? = null
             var displayName = fileName
             try {
-                val uri = if (expected != null) {
-                    // Already stored under its final name: delete it if cancelled before completion.
-                    downloadVerified(id, url, fileName, expected).also { pendingUri = it }
-                } else {
+                val uri = run {
                     val call = ksuApp.okhttpClient.newCall(Request.Builder().url(url).apply {
                         cookie?.takeIf { it.isNotEmpty() }?.let { addHeader("Cookie", it) }
                         userAgent?.takeIf { it.isNotEmpty() }?.let { addHeader("User-Agent", it) }
@@ -248,16 +214,12 @@ class DownloadService : Service() {
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                val verificationFailure = (e as? DownloadVerificationException)?.reason
-                if (verificationFailure != null) {
-                    Log.w("DownloadService", "Rejected download $url: ${e.message}")
-                }
-                DownloadManager.markFailed(id, e.message ?: "Unknown error", verificationFailure)
+                DownloadManager.markFailed(id, e.message ?: "Unknown error")
 
                 notificationManager.cancel(id)
                 notificationManager.notify(
                     COMPLETION_NOTIFICATION_ID_BASE + id,
-                    buildFailureNotification(displayName, verificationFailure)
+                    buildFailureNotification(displayName)
                 )
             } finally {
                 pendingUri?.let { deleteDownload(it) }
@@ -292,50 +254,8 @@ class DownloadService : Service() {
         }
     }
 
-    private fun registryStoreRoot(): File = File(filesDir, RegistryDownloadStore.DIR_NAME)
-
-    /**
-     * Registry release ZIP: only GitHub Release URLs (and their CDN redirect targets), streamed
-     * into app-private storage while size + SHA-256 are checked. A mismatching file is deleted
-     * and never published; the flash step re-verifies the stored bytes before installing.
-     */
-    private fun CoroutineScope.downloadVerified(id: Int, url: String, fileName: String, expected: ExpectedFile): Uri {
-        if (!RegistryUrls.isAllowedReleaseDownloadUrl(url)) {
-            throw DownloadVerificationException(
-                DownloadVerificationException.Reason.URL_NOT_ALLOWED,
-                "Download URL not allowed"
-            )
-        }
-        val root = registryStoreRoot()
-        try {
-            RegistryDownloadStore.cleanup(root, REGISTRY_DOWNLOAD_MAX_AGE_MS)
-        } catch (error: SecurityException) {
-            Log.w("DownloadService", "Could not clean up old registry downloads", error)
-        }
-        val call = registryClient().newCall(Request.Builder().url(url).build())
-        activeCalls[id] = call
-        ensureActive()
-        val file = call.execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            val progress = ProgressReporter(id, fileName, expected.size)
-            RegistryDownloadStore.download(
-                input = resp.body.byteStream(),
-                root = root,
-                expected = expected,
-                fileName = fileName,
-                onProgress = progress::report,
-                checkActive = { ensureActive() },
-            )
-        }
-        return Uri.fromFile(file)
-    }
-
     private fun deleteDownload(uri: Uri) {
         runCatching {
-            if (uri.scheme == "file") {
-                uri.path?.let { RegistryDownloadStore.delete(registryStoreRoot(), File(it)) }
-                return@runCatching
-            }
             contentResolver.delete(uri, null, null)
         }.onFailure {
             Log.w("DownloadService", "Failed to delete download: $uri", it)
@@ -416,18 +336,9 @@ class DownloadService : Service() {
 
     private fun buildFailureNotification(
         fileName: String,
-        verificationFailure: DownloadVerificationException.Reason? = null,
     ) = NotificationCompat.Builder(this, CHANNEL_ID)
         .setContentTitle(getString(R.string.download_failed_title))
-        .setContentText(
-            when (verificationFailure) {
-                null -> getString(R.string.download_failed_content, fileName)
-                DownloadVerificationException.Reason.URL_NOT_ALLOWED -> getString(R.string.module_repo_download_url_blocked)
-                DownloadVerificationException.Reason.SIZE_MISMATCH,
-                DownloadVerificationException.Reason.SHA256_MISMATCH ->
-                    getString(R.string.module_repo_download_verify_failed, fileName)
-            }
-        )
+        .setContentText(getString(R.string.download_failed_content, fileName))
         .setSmallIcon(android.R.drawable.stat_notify_error)
         .setAutoCancel(true)
         .build()

@@ -72,7 +72,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.data.registry.RegistryUrls
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
@@ -87,7 +86,6 @@ internal val LocalDocumentWidth = compositionLocalOf { Dp.Unspecified }
 @Composable
 internal fun LazyDocumentColumn(
     content: String?,
-    baseUrl: String?,
     state: LazyListState,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -107,7 +105,7 @@ internal fun LazyDocumentColumn(
     val density = LocalDensity.current
     val markerWidths = remember(document, measure, density) { IdentityHashMap<Element, Pair<TextStyle, Dp>>() }
     val firstDocumentItem = if (notice == null) 0 else 1
-    val renderer = rememberDocumentRenderer(document, baseUrl) { destination ->
+    val renderer = rememberDocumentRenderer(document) { destination ->
         val entry = document?.lazyItems?.get(destination.blockIndex) as? DocumentLazyItem.Block
         val tableIndex = entry?.tablePlan?.itemIndexFor(destination.element) ?: 0
         state.scrollToItem(firstDocumentItem + offsets[destination.blockIndex] + tableIndex)
@@ -171,7 +169,6 @@ internal fun LazyDocumentColumn(
 @Composable
 internal fun NativeDocumentContent(
     content: String,
-    baseUrl: String?,
     modifier: Modifier = Modifier,
     isMarkdown: Boolean = false,
     pendingContent: @Composable () -> Unit,
@@ -181,12 +178,12 @@ internal fun NativeDocumentContent(
         Box(modifier) { pendingContent() }
         return
     }
-    NativeDocumentContent(document, baseUrl, modifier)
+    NativeDocumentContent(document, modifier)
 }
 
 @Composable
-internal fun NativeDocumentContent(document: NativeDocument, baseUrl: String?, modifier: Modifier = Modifier) {
-    val renderer = rememberDocumentRenderer(document, baseUrl)
+internal fun NativeDocumentContent(document: NativeDocument, modifier: Modifier = Modifier) {
+    val renderer = rememberDocumentRenderer(document)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         CompositionLocalProvider(LocalDocumentWidth provides maxWidth) {
             SelectionContainer {
@@ -208,7 +205,6 @@ internal fun rememberNativeDocument(content: String?, isMarkdown: Boolean = fals
 internal class DocumentRequest(val destination: DocumentDestination, val complete: () -> Unit)
 
 internal class DocumentRenderer(
-    val baseUrl: String?,
     val palette: DocumentPalette,
     val codeSyntax: DocumentCodeSyntax,
     val imageSelections: DocumentImageSelections,
@@ -256,7 +252,6 @@ internal data class DocumentPalette(
 @Composable
 private fun rememberDocumentRenderer(
     document: NativeDocument?,
-    baseUrl: String?,
     reveal: suspend (DocumentDestination) -> Unit = {},
 ): DocumentRenderer {
     val uriHandler = LocalUriHandler.current
@@ -265,13 +260,13 @@ private fun rememberDocumentRenderer(
     val latestReveal by rememberUpdatedState(reveal)
     val codeSyntax = remember(document) { DocumentCodeSyntax() }
     val imageSelections = remember(document) { DocumentImageSelections() }
-    return remember(document, baseUrl, palette, uriHandler) {
+    return remember(document, palette, uriHandler) {
         var request by mutableStateOf<DocumentRequest?>(null)
         var navigation: Job? = null
-        DocumentRenderer(baseUrl, palette, codeSyntax, imageSelections, follow = follow@{ target ->
-            val uri = target.toDocumentUri(baseUrl) ?: return@follow
+        DocumentRenderer(palette, codeSyntax, imageSelections, follow = follow@{ target ->
+            val uri = target.toDocumentUri() ?: return@follow
             val fragment = uri.fragment
-            if (fragment != null && (target.startsWith('#') || baseUrl?.let { RegistryUrls.isInPageAnchor(uri.toString(), it) } == true)) {
+            if (fragment != null && target.startsWith('#')) {
                 val anchors = document?.anchors ?: return@follow
                 val lower = fragment.lowercase()
                 val destination = anchors[fragment] ?: anchors[lower]
@@ -283,7 +278,8 @@ private fun rememberDocumentRenderer(
                 }
             } else {
                 val url = uri.toString()
-                if (RegistryUrls.isWebUrl(url) || uri.scheme.equals("mailto", ignoreCase = true)) {
+                if (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true) ||
+                    uri.scheme.equals("mailto", ignoreCase = true)) {
                     try {
                         uriHandler.openUri(url)
                     } catch (_: IllegalArgumentException) {
@@ -295,9 +291,8 @@ private fun rememberDocumentRenderer(
     }
 }
 
-private fun String.toDocumentUri(baseUrl: String?): URI? = runCatching {
-    val target = URI(trim().replace(" ", "%20"))
-    if (baseUrl == null) target else URI(baseUrl).resolve(target)
+private fun String.toDocumentUri(): URI? = runCatching {
+    URI(trim().replace(" ", "%20"))
 }.getOrNull()
 
 @Composable
@@ -441,7 +436,7 @@ private fun DocumentFloatBlock(
     SubcomposeLayout(modifier.fillMaxWidth()) { constraints ->
         val width = constraints.maxWidth
         val image = subcompose(-1) {
-            val image = rememberDocumentImage(floated.image, renderer.baseUrl, renderer.imageSelections, width.toDp(), documentWidth, style.color)
+            val image = rememberDocumentImage(floated.image, renderer.imageSelections, width.toDp(), documentWidth, style.color)
             val click = floated.href?.let { href -> { renderer.follow(href) } }
             image.Content(onClick = click, modifier = documentAnchor(renderer.requestFor(imageAnchors)))
         }.single().measure(Constraints(maxWidth = width))

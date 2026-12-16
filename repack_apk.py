@@ -182,6 +182,30 @@ ARCH_TO_TRIPLE = {
     "riscv64": "riscv64-linux-android",
 }
 
+# Entries removed from the final APK (whole directories, including the
+# directory entry itself).
+EXCLUDED_DIRS = (
+    "META-INF",
+    "assets/dexopt",
+    "google",
+    "org",
+    "src",
+    "core",
+    "java",
+    "kotlin",
+)
+EXCLUDED_FILE_NAMES = {
+    "DebugProbesKt.bin",
+    "PublicSuffixDatabase.list",
+}
+
+
+def should_exclude_entry(name: str) -> bool:
+    for directory in EXCLUDED_DIRS:
+        if name == directory or name.startswith(directory + "/"):
+            return True
+    return name.rsplit("/", 1)[-1] in EXCLUDED_FILE_NAMES
+
 
 def find_ksud_binaries_by_arch(ksud_build_type: str, arch_filters: List[str]) -> Dict[str, Path]:
     result: Dict[str, Path] = {}
@@ -255,6 +279,9 @@ def repack_apk(
         with ZipFile(apk_path, "r") as zin, ZipFile(out_unsigned_path, "w") as zout:
             for info in zin.infolist():
                 name = info.filename
+
+                if should_exclude_entry(name):
+                    continue
 
                 if name.startswith("lib/") and arch_filters:
                     parts = name.split("/")

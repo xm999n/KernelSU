@@ -30,7 +30,6 @@ import me.weishu.kernelsu.ui.component.SearchStatus
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.screen.flash.FlashIt
-import me.weishu.kernelsu.ui.screen.modulerepo.downloadFailureMessage
 import me.weishu.kernelsu.ui.screen.scriptrun.ScriptRunArg
 import me.weishu.kernelsu.ui.util.download
 import me.weishu.kernelsu.ui.util.module.Shortcut
@@ -123,12 +122,14 @@ fun ModulePager(
                 download(
                     url = request.downloadUrl,
                     fileName = request.fileName,
-                    // Registry releases are size + SHA-256 checked, kept app-private and
-                    // re-verified by the flash step; other updateJson sources are unchanged.
-                    expected = request.expected,
                     onFailed = { failed ->
                         viewModel.emitEffect(
-                            ModuleEffect.Toast(downloadFailureMessage(context, failed, request.fileName))
+                            ModuleEffect.Toast(
+                                resource.getString(
+                                    R.string.download_failed_content,
+                                    request.fileName + (failed.error?.let { ": $it" } ?: "")
+                                )
+                            )
                         )
                     },
                     onDownloaded = { uri ->
@@ -148,7 +149,6 @@ fun ModulePager(
             }
             viewModel.dismissConfirmRequest()
         },
-        onOpenRepo = { navigator.push(Route.ModuleRepo) },
         onToggleSortActionFirst = {
             viewModel.toggleSortActionFirst()
         },

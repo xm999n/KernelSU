@@ -55,12 +55,6 @@ fun FlashScreenMaterial(
     snackBarHost: SnackbarHostState,
 ) {
     val scrollState = rememberScrollState()
-    if (state.showJailbreakWarning) {
-        JailbreakFlashWarningDialog(
-            onConfirm = actions.onConfirmJailbreakWarning,
-            onDismiss = actions.onDismissJailbreakWarning,
-        )
-    }
 
     ExpressiveScaffold(
         snackbarHost = {
@@ -109,7 +103,7 @@ fun FlashScreenMaterial(
                     },
                     text = {
                         Text(
-                            stringResource(if (isRebootAction) state.rebootLabelRes else R.string.close)
+                            stringResource(if (isRebootAction) R.string.reboot else R.string.close)
                         )
                     },
                     modifier = Modifier.padding(

@@ -1,17 +1,11 @@
 package me.weishu.kernelsu.data.repository
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
-import android.util.Log
 import androidx.core.content.edit
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.topjohnwu.superuser.ShellUtils
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ksuApp
-import me.weishu.kernelsu.magica.BootCompletedReceiver
 import me.weishu.kernelsu.ui.UiMode
-import me.weishu.kernelsu.ui.screen.modulerepo.RepoSort
 import me.weishu.kernelsu.ui.theme.PaletteStyle
 import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getFeaturePersistValue
@@ -20,12 +14,6 @@ import me.weishu.kernelsu.ui.util.getFeatureValue
 import java.security.SecureRandom
 
 private const val SETTINGS_PREFS = "settings"
-private const val KEY_USE_SOFT_REBOOT = "soft_reboot"
-
-/** Prefer soft reboot: always in jailbreak mode, or when the setting is enabled. */
-fun isSoftRebootPreferred(): Boolean =
-    Natives.isLateLoadMode || ksuApp.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
-        .getBoolean(KEY_USE_SOFT_REBOOT, false)
 
 class SettingsRepositoryImpl : SettingsRepository {
 
@@ -41,10 +29,6 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var uiMode: String
         get() = prefs.getString("ui_mode", UiMode.DEFAULT_VALUE) ?: UiMode.DEFAULT_VALUE
         set(value) = prefs.edit { putString("ui_mode", value) }
-
-    override var checkUpdate: Boolean
-        get() = prefs.getBoolean("check_update", true)
-        set(value) = prefs.edit { putBoolean("check_update", value) }
 
     override var checkModuleUpdate: Boolean
         get() = prefs.getBoolean("module_check_update", true)
@@ -115,6 +99,10 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_web_debugging", false)
         set(value) = prefs.edit { putBoolean("enable_web_debugging", value) }
 
+    override var blockScreenshots: Boolean
+        get() = prefs.getBoolean("block_screenshots", false)
+        set(value) = prefs.edit { putBoolean("block_screenshots", value) }
+
     override var moduleSortEnabledFirst: Boolean
         get() = prefs.getBoolean("module_sort_enabled_first", false)
         set(value) = prefs.edit { putBoolean("module_sort_enabled_first", value) }
@@ -122,16 +110,6 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var moduleSortActionFirst: Boolean
         get() = prefs.getBoolean("module_sort_action_first", false)
         set(value) = prefs.edit { putBoolean("module_sort_action_first", value) }
-
-    override var moduleRepoSortOrder: String
-        get() = RepoSort.fromStored(
-            name = prefs.getString("module_repo_sort", null),
-            legacyOrdinal = if (prefs.contains("module_repo_sort_order")) prefs.getInt("module_repo_sort_order", 0) else null,
-        ).name
-        set(value) = prefs.edit {
-            putString("module_repo_sort", value)
-            remove("module_repo_sort_order")
-        }
 
     override var superuserShowSystemApps: Boolean
         get() = prefs.getBoolean("show_system_apps", false)
@@ -148,27 +126,6 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var suLogFilters: Set<String>?
         get() = prefs.getStringSet("sulog_filters", null)?.toSet()
         set(filters) = prefs.edit { putStringSet("sulog_filters", filters) }
-
-    override var autoJailbreak: Boolean
-        get() = prefs.getBoolean("auto_jailbreak", false)
-        set(value) {
-            runCatching {
-                ksuApp.packageManager.setComponentEnabledSetting(
-                    ComponentName(ksuApp, BootCompletedReceiver::class.java),
-                    if (value) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP
-                )
-            }.onFailure {
-                Log.e("Settings", "failed to change boot receiver state to $value", it)
-            }
-            prefs.edit {
-                putBoolean("auto_jailbreak", value)
-            }
-        }
-
-    override var useSoftReboot: Boolean
-        get() = prefs.getBoolean(KEY_USE_SOFT_REBOOT, false)
-        set(value) = prefs.edit { putBoolean(KEY_USE_SOFT_REBOOT, value) }
 
     override val intentToken: String
         get() {
@@ -212,20 +169,6 @@ class SettingsRepositoryImpl : SettingsRepository {
 
     override fun setSulogEnabled(enabled: Boolean): Boolean = execKsud("feature set sulog ${if (enabled) 1 else 0}", true)
 
-    override suspend fun getAdbRootStatus(): String = getFeatureStatus("adb_root")
-
-    override suspend fun getAdbRootPersistValue(): Long? = getFeaturePersistValue("adb_root")
-
-    override suspend fun getAdbRootValue(): Long? = getFeatureValue("adb_root")
-
-    override fun setAdbRootEnabled(enabled: Boolean): Boolean =
-        if (execKsud("feature set adb_root ${if (enabled) 1 else 0}", true)) {
-            ShellUtils.fastCmd("setprop ctl.restart adbd")
-            true
-        } else {
-            false
-        }
-
     override suspend fun getShellSuAdbOnlyStatus(): String = getFeatureStatus("shell_su_adb_only")
 
     override suspend fun getShellSuAdbOnlyPersistValue(): Long? = getFeaturePersistValue("shell_su_adb_only")
@@ -238,8 +181,6 @@ class SettingsRepositoryImpl : SettingsRepository {
     override fun isDefaultUmountModules(): Boolean = Natives.isDefaultUmountModules()
 
     override fun setDefaultUmountModules(enabled: Boolean): Boolean = Natives.setDefaultUmountModules(enabled)
-
-    override fun isLkmMode(): Boolean = Natives.isLkmMode
 
     override fun execKsudFeatureSave() {
         execKsud("feature save", true)

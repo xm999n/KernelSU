@@ -5,7 +5,6 @@ data class ScriptHostInfo(
     val ksuVersion: String,
     val ksuVersionCode: Int,
     val kernelVersionCode: Int,
-    val lateLoad: Boolean,
 )
 
 /**
@@ -43,7 +42,6 @@ object ScriptCommand {
             "KSU_VER_CODE" to host.ksuVersionCode.toString(),
             "KSU_KERNEL_VER_CODE" to host.kernelVersionCode.toString(),
         )
-        if (host.lateLoad) env += "KSU_LATE_LOAD" to "1"
         env += "KSU_MODULE" to moduleId
         env += "KSU_ONESHOT" to "1"
         env += "MODPATH" to dir

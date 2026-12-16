@@ -1,13 +1,40 @@
 @file:Suppress("UnstableApiUsage")
 
-import com.google.protobuf.gradle.id
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.variant.ScopedArtifacts
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.jar.JarFile
+import java.util.jar.JarOutputStream
+import java.util.zip.ZipEntry
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.Directory
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFile
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
+import org.jf.dexlib2.DexFileFactory
+import org.jf.dexlib2.iface.DexFile
+import org.jf.dexlib2.immutable.ImmutableClassDef
+import org.jf.dexlib2.immutable.ImmutableMethod
+import org.jf.dexlib2.immutable.ImmutableMethodImplementation
+import org.jf.dexlib2.writer.pool.DexPool
 
 plugins {
     alias(libs.plugins.agp.app)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.lsplugin.apksign)
-    alias(libs.plugins.protobuf)
     id("kotlin-parcelize")
 }
 
@@ -23,34 +50,14 @@ val managerVersionCode = rootProject.extra["managerVersionCode"] as Int
 val managerVersionName = rootProject.extra["managerVersionName"] as String
 
 val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
-val defaultManagerPackageName = if (isPrBuild) "me.weishu.kernelsu.pr" else "me.weishu.kernelsu"
-val defaultManagerName = if (isPrBuild) "KernelSU PR" else "KernelSU"
-val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
-val managerName = project.findProperty("KSU_NAME")?.toString() ?: defaultManagerName
+val managerPackageName = "m.s"
+val managerName = project.findProperty("KSU_NAME")?.toString() ?: if (isPrBuild) "KernelSU PR" else "KernelSU"
 
 apksign {
     storeFileProperty = "KEYSTORE_FILE"
     storePasswordProperty = "KEYSTORE_PASSWORD"
     keyAliasProperty = "KEY_ALIAS"
     keyPasswordProperty = "KEY_PASSWORD"
-}
-
-protobuf {
-    protoc {
-        artifact = libs.protobuf.protoc.get().toString()
-    }
-    generateProtoTasks {
-        ofNonTest().forEach { task ->
-            task.builtins {
-                id("java") {
-                    option("lite")
-                }
-                id("kotlin") {
-                    option("lite")
-                }
-            }
-        }
-    }
 }
 
 val baseCFlags = listOf(
@@ -147,6 +154,7 @@ android {
         versionCode = managerVersionCode
         versionName = managerVersionName
         applicationId = managerPackageName
+        multiDexEnabled = false
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
@@ -161,7 +169,7 @@ android {
         }
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64", "riscv64")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
@@ -177,8 +185,33 @@ android {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType("release")) {
-        it.packaging.resources.excludes.addAll(listOf("META-INF/**", "kotlin/**", "**.bin"))
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.resources.excludes.addAll(listOf("kotlin/**", "**.bin"))
+
+        val stripClasses = tasks.register<StripDebugInfoTask>("strip${variant.name.replaceFirstChar { it.uppercase() }}DebugInfo")
+        variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT)
+            .use(stripClasses)
+            .toTransform(
+                ScopedArtifact.CLASSES,
+                StripDebugInfoTask::allJars,
+                StripDebugInfoTask::allDirectories,
+                StripDebugInfoTask::output,
+            )
+
+        val capName = variant.name.replaceFirstChar { it.uppercase() }
+        val stripDex = tasks.register<StripDexDebugInfoTask>("strip${capName}DexDebugInfo") {
+            dexDir.set(layout.buildDirectory.dir("intermediates/dex/${variant.name}"))
+        }
+        val minifyTaskName = "minify${capName}WithR8"
+        tasks.matching { it.name == minifyTaskName }.configureEach {
+            finalizedBy(stripDex)
+        }
+        tasks.matching { it.name == "package${capName}" }.configureEach {
+            dependsOn(stripDex)
+        }
+        stripDex.configure {
+            mustRunAfter(minifyTaskName)
+        }
     }
 }
 
@@ -245,8 +278,6 @@ dependencies {
     implementation(libs.appiconloader)
 
     implementation(libs.commons.compress)
-    implementation(libs.xz)
-    implementation(libs.protobuf.kotlin.lite)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -259,6 +290,145 @@ kotlin {
         freeCompilerArgs.addAll(
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+        )
+    }
+}
+
+
+abstract class StripDebugInfoTask : DefaultTask() {
+    @get:InputFiles
+    abstract val allJars: ListProperty<RegularFile>
+
+    @get:InputFiles
+    abstract val allDirectories: ListProperty<Directory>
+
+    @get:OutputFile
+    abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun taskAction() {
+        val outFile = output.get().asFile
+        outFile.parentFile?.mkdirs()
+        val written = HashSet<String>()
+        JarOutputStream(BufferedOutputStream(FileOutputStream(outFile))).use { jarOut ->
+            fun put(name: String, bytes: ByteArray) {
+                if (!written.add(name)) return
+                val entry = ZipEntry(name)
+                entry.time = 0L
+                jarOut.putNextEntry(entry)
+                jarOut.write(bytes)
+                jarOut.closeEntry()
+            }
+            for (jarFile in allJars.get().map { it.asFile }) {
+                if (!jarFile.isFile) continue
+                JarFile(jarFile).use { jar ->
+                    for (entry in jar.entries()) {
+                        if (entry.isDirectory) continue
+                        val bytes = jar.getInputStream(entry).use { it.readBytes() }
+                        if (entry.name.endsWith(".class")) {
+                            put(entry.name, stripClass(bytes))
+                        } else {
+                            put(entry.name, bytes)
+                        }
+                    }
+                }
+            }
+            for (dir in allDirectories.get().map { it.asFile }) {
+                if (!dir.isDirectory) continue
+                dir.walkTopDown().filter { it.isFile }.forEach { file ->
+                    val name = file.relativeTo(dir).invariantSeparatorsPath
+                    val bytes = file.readBytes()
+                    if (name.endsWith(".class")) put(name, stripClass(bytes)) else put(name, bytes)
+                }
+            }
+        }
+    }
+
+    private fun stripClass(bytes: ByteArray): ByteArray {
+        val reader = ClassReader(bytes)
+        val writer = ClassWriter(reader, 0)
+        val visitor = object : ClassVisitor(Opcodes.ASM9, writer) {
+            override fun visitMethod(
+                access: Int,
+                name: String,
+                descriptor: String,
+                signature: String?,
+                exceptions: Array<out String>?
+            ): MethodVisitor? {
+                val mv = super.visitMethod(access, name, descriptor, signature, exceptions) ?: return null
+                return object : MethodVisitor(Opcodes.ASM9, mv) {
+                    override fun visitParameter(name: String?, access: Int) {
+                        // Drop parameter names so no MethodParameters attribute is emitted.
+                    }
+                }
+            }
+        }
+        reader.accept(visitor, ClassReader.SKIP_DEBUG)
+        return writer.toByteArray()
+    }
+}
+
+abstract class StripDexDebugInfoTask : DefaultTask() {
+    @get:Internal
+    abstract val dexDir: DirectoryProperty
+
+    init {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun taskAction() {
+        val configured = dexDir.get().asFile
+        val dir = if (configured.isDirectory) configured else configured.parentFile?.walkTopDown()
+            ?.filter { it.isDirectory && it.name.startsWith("minify") && it.name.endsWith("WithR8") }
+            ?.toList()?.singleOrNull() ?: return
+        val dexFiles = dir.walkTopDown().filter { it.isFile && it.name.endsWith(".dex") }.toList()
+        for (file in dexFiles) {
+            val input = DexFileFactory.loadDexFile(file, null)
+            val classes = input.classes.mapTo(LinkedHashSet()) { classDef ->
+                ImmutableClassDef(
+                    classDef.type,
+                    classDef.accessFlags,
+                    classDef.superclass,
+                    classDef.interfaces,
+                    null,
+                    classDef.annotations,
+                    classDef.staticFields,
+                    classDef.instanceFields,
+                    classDef.directMethods.map { stripMethod(it) },
+                    classDef.virtualMethods.map { stripMethod(it) },
+                )
+            }
+            val stripped = object : DexFile {
+                override fun getClasses() = classes
+                override fun getOpcodes() = input.opcodes
+            }
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            DexPool.writeTo(tmp.absolutePath, stripped)
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun stripMethod(method: org.jf.dexlib2.iface.Method): ImmutableMethod {
+        val impl = method.implementation
+        val strippedImpl = if (impl == null) null else ImmutableMethodImplementation(
+            impl.registerCount,
+            impl.instructions,
+            impl.tryBlocks,
+            emptyList(),
+        )
+        return ImmutableMethod(
+            method.definingClass,
+            method.name,
+            method.parameters,
+            method.returnType,
+            method.accessFlags,
+            method.annotations.filterNot { it.type == "Ldalvik/annotation/MethodParameters;" }.toSet(),
+            method.hiddenApiRestrictions,
+            strippedImpl,
         )
     }
 }

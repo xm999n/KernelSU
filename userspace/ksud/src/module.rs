@@ -68,7 +68,6 @@ pub fn get_common_script_envs(module_id: Option<&str>) -> Vec<(&'static str, Str
         ("KSU_VER_CODE", defs::VERSION_CODE.to_string()),
         ("KSU_VER", defs::VERSION_NAME.to_string()),
         ("KSU_UAPI_VER", ksucalls::uapi_version().to_string()),
-        ("KSU_RUNTIME_MODE", ksucalls::runtime_mode().to_string()),
         (
             "PATH",
             format!(
@@ -85,10 +84,6 @@ pub fn get_common_script_envs(module_id: Option<&str>) -> Vec<(&'static str, Str
         } else {
             error!("Invalid module_id provided: {id}");
         }
-    }
-
-    if ksucalls::is_late_load() {
-        envs.push(("KSU_LATE_LOAD", "1".to_string()));
     }
 
     envs
@@ -948,15 +943,6 @@ pub fn disable_module(id: &str) -> Result<()> {
 
 pub fn disable_all_modules() -> Result<()> {
     mark_all_modules(defs::DISABLE_FILE_NAME)?;
-    if let Err(e) = regenerate_preinit() {
-        warn!("regenerate preinit failed: {e:#}");
-    }
-    Ok(())
-}
-
-pub fn uninstall_all_modules() -> Result<()> {
-    info!("Uninstalling all modules");
-    mark_all_modules(defs::REMOVE_FILE_NAME)?;
     if let Err(e) = regenerate_preinit() {
         warn!("regenerate preinit failed: {e:#}");
     }

@@ -1,6 +1,5 @@
 package me.weishu.kernelsu.data.script
 
-import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -17,9 +16,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.BuildConfig
 import me.weishu.kernelsu.Natives
-import me.weishu.kernelsu.data.registry.DownloadVerificationException
-import me.weishu.kernelsu.data.registry.RegistryDownloadStore
-import me.weishu.kernelsu.data.registry.copyForInstall
 import me.weishu.kernelsu.data.script.ScriptRepository.released
 import me.weishu.kernelsu.data.script.ScriptRepository.root
 import me.weishu.kernelsu.ksuApp
@@ -46,9 +42,6 @@ data class PreparedScript(
 
 /** The page released the extraction while it was being prepared; nobody waits for the result. */
 class ReleasedException : IOException("Extraction released during preparation")
-
-/** The registry ZIP is not (or no longer) a verified download of the store. */
-class UnverifiedScriptException : IOException("Registry download is not verified")
 
 object ScriptRepository {
     private const val TAG = "ScriptRepository"
@@ -88,7 +81,6 @@ object ScriptRepository {
         ksuVersion = BuildConfig.VERSION_NAME.removePrefix("v"),
         ksuVersionCode = BuildConfig.VERSION_CODE,
         kernelVersionCode = Natives.version,
-        lateLoad = Natives.isLateLoadMode,
     )
 
     /** module.prop of [uri] if it is a one-shot script ZIP, otherwise (or when unreadable) null. */
@@ -99,41 +91,31 @@ object ScriptRepository {
     }
 
     /**
-     * Copies, verifies, validates and extracts the ZIP at [uri]. With [registryId] the ZIP must
-     * be a verified registry download (re-hashed here like a module install) whose module.prop
-     * id equals [registryId]. The extraction belongs to [owner], a token unique to this
-     * preparation, until [release]; releasing it earlier (even before this returns) drops it.
+     * Copies, validates and extracts the ZIP at [uri]. The extraction belongs to [owner], a
+     * token unique to this preparation, until [release]; releasing it earlier (even before
+     * this returns) drops it.
      */
-    suspend fun prepare(uri: Uri, registryId: String?, owner: String): PreparedScript = withContext(Dispatchers.IO) {
+    suspend fun prepare(uri: Uri, owner: String): PreparedScript = withContext(Dispatchers.IO) {
         try {
-            prepareLock.withLock { prepareLocked(uri, registryId, owner) }
+            prepareLock.withLock { prepareLocked(uri, owner) }
         } finally {
             // The token is never reused: forget an early release that found nothing to drop.
             synchronized(extractions) { released.remove(owner) }
         }
     }
 
-    private fun prepareLocked(uri: Uri, registryId: String?, owner: String): PreparedScript {
-        val storeRoot = File(ksuApp.filesDir, RegistryDownloadStore.DIR_NAME)
-        val expected = if (uri.scheme == ContentResolver.SCHEME_FILE) {
-            uri.path?.let { RegistryDownloadStore.expectedFor(storeRoot, File(it)) }
-        } else {
-            null
-        }
-        if (registryId != null && expected == null) throw UnverifiedScriptException()
-
+    private fun prepareLocked(uri: Uri, owner: String): PreparedScript {
         val zip = File.createTempFile("oneshot-", ".zip", ksuApp.cacheDir)
         try {
             try {
                 val input = ksuApp.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
-                // A local source has no verified size and may never end.
-                input.use { copyForInstall(if (expected == null) ScriptPackage.bounded(it, ScriptPackage.MAX_ZIP_BYTES) else it, zip, expected) }
-            } catch (e: DownloadVerificationException) {
-                // Corrupted or tampered after download: never keep it around for a retry.
-                uri.path?.let { RegistryDownloadStore.delete(storeRoot, File(it)) }
+                input.use { source ->
+                    zip.outputStream().use { target -> source.copyTo(target) }
+                }
+            } catch (e: IOException) {
                 throw e
             }
-            val manifest = ScriptPackage.validate(zip, registryId)
+            val manifest = ScriptPackage.validate(zip)
             val sha256 = sha256(zip)
             // One directory per preparation: the same ZIP may be open on two run pages at once.
             val dir = File(root(), "$sha256-${UUID.randomUUID()}")

@@ -1,4 +1,4 @@
-//! Feature ids shared by the feature manager and boot-patch (which also runs on the host).
+//! Feature ids shared by the feature manager.
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
@@ -10,18 +10,17 @@ pub enum FeatureId {
     SuCompat = 0,
     KernelUmount = 1,
     Sulog = 2,
-    AdbRoot = 3,
-    SelinuxHide = 4,
+    // 3 was adb_root (removed), keep it unused so stale configs don't apply
     // 5 was webview_zygote_umount (v3.3.0), keep it unused so stale configs don't apply
+    SelinuxHide = 4,
     ShellSuAdbOnly = 6,
 }
 
 impl FeatureId {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 5] = [
         Self::SuCompat,
         Self::KernelUmount,
         Self::Sulog,
-        Self::AdbRoot,
         Self::SelinuxHide,
         Self::ShellSuAdbOnly,
     ];
@@ -31,7 +30,6 @@ impl FeatureId {
             0 => Some(Self::SuCompat),
             1 => Some(Self::KernelUmount),
             2 => Some(Self::Sulog),
-            3 => Some(Self::AdbRoot),
             4 => Some(Self::SelinuxHide),
             6 => Some(Self::ShellSuAdbOnly),
             _ => None,
@@ -43,7 +41,6 @@ impl FeatureId {
             Self::SuCompat => "su_compat",
             Self::KernelUmount => "kernel_umount",
             Self::Sulog => "sulog",
-            Self::AdbRoot => "adb_root",
             Self::SelinuxHide => "selinux_hide",
             Self::ShellSuAdbOnly => "shell_su_adb_only",
         }
@@ -60,7 +57,6 @@ impl FeatureId {
             Self::Sulog => {
                 "SU Log - streams kernel sulog events to userspace and persists them to disk"
             }
-            Self::AdbRoot => "ADB Root - Enable adbd root",
             Self::SelinuxHide => {
                 "SELinux Hide - sanitize /sys/fs/selinux access results for app UIDs"
             }
@@ -76,7 +72,6 @@ pub fn parse_feature_id(name: &str) -> Result<FeatureId> {
         "su_compat" | "0" => Ok(FeatureId::SuCompat),
         "kernel_umount" | "1" => Ok(FeatureId::KernelUmount),
         "sulog" | "2" => Ok(FeatureId::Sulog),
-        "adb_root" | "3" => Ok(FeatureId::AdbRoot),
         "selinux_hide" | "4" => Ok(FeatureId::SelinuxHide),
         "shell_su_adb_only" | "6" => Ok(FeatureId::ShellSuAdbOnly),
         _ => bail!("Unknown feature: {name}"),

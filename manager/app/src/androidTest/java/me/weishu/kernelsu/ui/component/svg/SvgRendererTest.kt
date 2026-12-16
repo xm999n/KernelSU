@@ -6,8 +6,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.Base64
 import androidx.compose.ui.graphics.asAndroidBitmap
-import java.io.ByteArrayOutputStream
-import me.weishu.kernelsu.ui.screen.modulerepo.decodeRegistryIcon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -210,33 +208,6 @@ class SvgRendererTest {
     ) { bitmap ->
         assertEquals(Color.BLUE, bitmap.at(8, 4))
         assertEquals(Color.RED, bitmap.at(18, 4))
-    }
-
-    @Test
-    fun repositoryIconDecodesSvgAtTheIconSize() {
-        val bytes = """<svg width="1460" height="730"><rect width="1460" height="730" fill="blue"/></svg>""".encodeToByteArray()
-        val bitmap = checkNotNull(decodeRegistryIcon(bytes, svg = true)).asAndroidBitmap()
-        try {
-            assertEquals(192, bitmap.width)
-            assertEquals(96, bitmap.height)
-            assertEquals(Color.BLUE, bitmap.getPixel(96, 48))
-        } finally {
-            bitmap.recycle()
-        }
-        val raster = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888)
-        val png = try {
-            raster.eraseColor(Color.RED)
-            ByteArrayOutputStream().also { raster.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        } finally {
-            raster.recycle()
-        }
-        val mislabeled = checkNotNull(decodeRegistryIcon(png, svg = true)).asAndroidBitmap()
-        try {
-            assertEquals(3, mislabeled.width)
-            assertEquals(Color.RED, mislabeled.getPixel(1, 1))
-        } finally {
-            mislabeled.recycle()
-        }
     }
 
     @Test

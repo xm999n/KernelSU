@@ -20,13 +20,11 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 fun MarkdownContent(
     content: String,
     isMarkdown: Boolean,
-    restrictedBaseUrl: String? = null,
 ) {
     val uiMode = LocalUiMode.current
     val scroll = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
     NativeDocumentContent(
         content = content,
-        baseUrl = restrictedBaseUrl,
         isMarkdown = isMarkdown,
         modifier = if (uiMode == UiMode.Miuix) scroll.animateContentSize(tween(durationMillis = 300)) else scroll,
     ) {

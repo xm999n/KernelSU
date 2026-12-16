@@ -85,7 +85,6 @@ import kotlinx.coroutines.launch
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.Module
 import me.weishu.kernelsu.data.model.ModuleUpdateInfo
-import me.weishu.kernelsu.data.repository.isSoftRebootPreferred
 import me.weishu.kernelsu.ui.component.ObserveAsEvents
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
@@ -139,7 +138,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Undo
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
@@ -202,7 +200,6 @@ fun ModulePagerMiuix(
                 html = it.html,
                 confirm = it.confirm,
                 dismiss = it.dismiss,
-                restricted = it.restricted,
             )
         }
     }
@@ -219,16 +216,14 @@ fun ModulePagerMiuix(
                 // Cancel the previous reboot snackbar so a new one replaces it instead of queueing
                 snackbarJob.value?.cancel()
                 snackbarHostState.newestSnackbarData()?.dismiss()
-                // Soft reboot keeps the jailbreak and still applies module changes
-                val softReboot = isSoftRebootPreferred()
                 snackbarJob.value = scope.launch {
                     val result = snackbarHostState.showSnackbar(
                         message = event.message,
-                        actionLabel = context.getString(if (softReboot) R.string.reboot_soft else R.string.reboot),
+                        actionLabel = context.getString(R.string.reboot),
                         duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) {
-                        reboot(if (softReboot) "soft_reboot" else "")
+                        reboot()
                     }
                 }
             }
@@ -288,18 +283,6 @@ fun ModulePagerMiuix(
                                     },
                                 )
                             }
-                        }
-                    },
-                    navigationIcon = {
-                        GlassIconButton(
-                            onClick = actions.onOpenRepo,
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(28.dp),
-                                imageVector = MiuixIcons.Symbol.Download.toImageVector(),
-                                tint = colorScheme.onSurface,
-                                contentDescription = null
-                            )
                         }
                     },
                     scrollBehavior = scrollBehavior,

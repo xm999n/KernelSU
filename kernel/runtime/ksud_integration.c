@@ -530,10 +530,6 @@ bool ksu_is_safe_mode()
         return true;
     }
 
-    if (ksu_late_loaded) {
-        return false;
-    }
-
     // stop hook first!
     ksu_stop_input_hook_runtime();
 

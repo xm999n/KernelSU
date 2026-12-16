@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ScriptCommandTest {
 
-    private val host = ScriptHostInfo(ksuVersion = "v3.0.0-1-gabc", ksuVersionCode = 31234, kernelVersionCode = 32500, lateLoad = false)
+    private val host = ScriptHostInfo(ksuVersion = "v3.0.0-1-gabc", ksuVersionCode = 31234, kernelVersionCode = 32500)
     private val dir = "/data/user/0/me.weishu.kernelsu/files/oneshot/" + "a".repeat(64)
 
     private val params = ScriptParamsParser.parse(
@@ -50,8 +50,6 @@ class ScriptCommandTest {
             ),
             env,
         )
-        val late = ScriptCommand.environment(host.copy(lateLoad = true), "my_script", dir, ScriptParams.EMPTY, emptyMap())
-        assertEquals("KSU_LATE_LOAD" to "1", late[5])
     }
 
     @Test

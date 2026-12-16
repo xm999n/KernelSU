@@ -8,7 +8,6 @@ import me.weishu.kernelsu.ui.theme.PaletteStyle
 @Immutable
 data class SettingsUiState(
     val uiMode: String = UiMode.DEFAULT_VALUE,
-    val checkUpdate: Boolean = true,
     val checkModuleUpdate: Boolean = true,
     val themeMode: Int = 0,
     val miuixMonet: Boolean = false,
@@ -25,6 +24,7 @@ data class SettingsUiState(
     val pageScale: Float = 1.0f,
     val moduleDescriptionMaxLines: Int = 4,
     val enableWebDebugging: Boolean = false,
+    val blockScreenshots: Boolean = false,
 
     // Su Compat
     val suCompatStatus: String = "",
@@ -46,27 +46,13 @@ data class SettingsUiState(
     // Umount Modules
     val isDefaultUmountModules: Boolean = false,
 
-    // ADB Root
-    val adbRootStatus: String = "",
-    val isAdbRootEnabled: Boolean = false,
-
     // Shell SU ADB Only
     val shellSuAdbOnlyStatus: String = "",
     val isShellSuAdbOnlyEnabled: Boolean = false,
-
-    val isLkmMode: Boolean = false,
-    val isLateLoadMode: Boolean = false,
-
-    // Auto Jailbreak
-    val autoJailbreak: Boolean = false,
-
-    // Soft Reboot
-    val useSoftReboot: Boolean = false
 )
 
 @Immutable
 data class SettingsScreenActions(
-    val onSetCheckUpdate: (Boolean) -> Unit,
     val onSetCheckModuleUpdate: (Boolean) -> Unit,
     val onOpenTheme: () -> Unit,
     val onSetUiModeIndex: (Int) -> Unit,
@@ -75,11 +61,8 @@ data class SettingsScreenActions(
     val onSetKernelUmountEnabled: (Boolean) -> Unit,
     val onSetSelinuxHideEnabled: (Boolean) -> Unit,
     val onSetSulogEnabled: (Boolean) -> Unit,
-    val onSetAdbRootEnabled: (Boolean) -> Unit,
     val onSetShellSuAdbOnlyEnabled: (Boolean) -> Unit,
     val onSetDefaultUmountModules: (Boolean) -> Unit,
     val onSetEnableWebDebugging: (Boolean) -> Unit,
-    val onSetAutoJailbreak: (Boolean) -> Unit,
-    val onSetUseSoftReboot: (Boolean) -> Unit,
-    val onOpenAbout: () -> Unit,
+    val onSetBlockScreenshots: (Boolean) -> Unit,
 )

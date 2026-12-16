@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
@@ -32,7 +31,6 @@ class SettingsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val checkUpdate = repo.checkUpdate
             val checkModuleUpdate = repo.checkModuleUpdate
             val themeMode = repo.themeMode
             val miuixMonet = repo.miuixMonet
@@ -46,9 +44,9 @@ class SettingsViewModel(
             val pageScale = repo.pageScale
             val moduleDescriptionMaxLines = repo.moduleDescriptionMaxLines
             val enableWebDebugging = repo.enableWebDebugging
+            val blockScreenshots = repo.blockScreenshots
             val colorStyle = repo.colorStyle
             val colorSpec = repo.colorSpec
-            val isLkmMode = repo.isLkmMode()
 
             // Async loading for natives/features
             val suCompatStatus = repo.getSuCompatStatus()
@@ -73,12 +71,6 @@ class SettingsViewModel(
             } else {
                 repo.getSulogPersistValue() == 1L
             }
-            val adbRootStatus = repo.getAdbRootStatus()
-            val isAdbRootEnabled = if (adbRootStatus == "forced") {
-                repo.getAdbRootValue() == 1L
-            } else {
-                repo.getAdbRootPersistValue() == 1L
-            }
             val shellSuAdbOnlyStatus = repo.getShellSuAdbOnlyStatus()
             val isShellSuAdbOnlyEnabled = if (shellSuAdbOnlyStatus == "forced") {
                 repo.getShellSuAdbOnlyValue() == 1L
@@ -87,14 +79,10 @@ class SettingsViewModel(
             }
             val isDefaultUmountModules = repo.isDefaultUmountModules()
             val uiMode = repo.uiMode
-            val autoJailbreak = repo.autoJailbreak
-            val useSoftReboot = repo.useSoftReboot
-            val isLateLoadMode = Natives.isLateLoadMode
 
             _uiState.update {
                 it.copy(
                     uiMode = uiMode,
-                    checkUpdate = checkUpdate,
                     checkModuleUpdate = checkModuleUpdate,
                     themeMode = themeMode,
                     miuixMonet = miuixMonet,
@@ -109,13 +97,12 @@ class SettingsViewModel(
                     pageScale = pageScale,
                     moduleDescriptionMaxLines = moduleDescriptionMaxLines,
                     enableWebDebugging = enableWebDebugging,
+                    blockScreenshots = blockScreenshots,
                     colorStyle = colorStyle,
                     colorSpec = colorSpec,
                     suCompatStatus = suCompatStatus,
                     suCompatMode = suCompatMode,
                     isSuEnabled = isSuEnabled,
-                    adbRootStatus = adbRootStatus,
-                    isAdbRootEnabled = isAdbRootEnabled,
                     shellSuAdbOnlyStatus = shellSuAdbOnlyStatus,
                     isShellSuAdbOnlyEnabled = isShellSuAdbOnlyEnabled,
                     kernelUmountStatus = kernelUmountStatus,
@@ -125,18 +112,9 @@ class SettingsViewModel(
                     sulogStatus = sulogStatus,
                     isSulogEnabled = isSulogEnabled,
                     isDefaultUmountModules = isDefaultUmountModules,
-                    isLkmMode = isLkmMode,
-                    autoJailbreak = autoJailbreak,
-                    useSoftReboot = useSoftReboot,
-                    isLateLoadMode = isLateLoadMode,
                 )
             }
         }
-    }
-
-    fun setCheckUpdate(enabled: Boolean) {
-        repo.checkUpdate = enabled
-        _uiState.update { it.copy(checkUpdate = enabled) }
     }
 
     fun setUiMode(mode: String) {
@@ -269,6 +247,11 @@ class SettingsViewModel(
         _uiState.update { it.copy(enableWebDebugging = enabled) }
     }
 
+    fun setBlockScreenshots(enabled: Boolean) {
+        repo.blockScreenshots = enabled
+        _uiState.update { it.copy(blockScreenshots = enabled) }
+    }
+
     fun setSuCompatMode(mode: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             when (mode) {
@@ -329,16 +312,6 @@ class SettingsViewModel(
         }
     }
 
-    fun setAutoJailbreak(enabled: Boolean) {
-        repo.autoJailbreak = enabled
-        _uiState.update { it.copy(autoJailbreak = enabled) }
-    }
-
-    fun setUseSoftReboot(enabled: Boolean) {
-        repo.useSoftReboot = enabled
-        _uiState.update { it.copy(useSoftReboot = enabled) }
-    }
-
     fun setSulogEnabled(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             if (repo.setSulogEnabled(enabled)) {
@@ -353,15 +326,6 @@ class SettingsViewModel(
             if (repo.setShellSuAdbOnlyEnabled(enabled)) {
                 repo.execKsudFeatureSave()
                 _uiState.update { it.copy(isShellSuAdbOnlyEnabled = enabled) }
-            }
-        }
-    }
-
-    fun setAdbRootEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setAdbRootEnabled(enabled)) {
-                repo.execKsudFeatureSave()
-                _uiState.update { it.copy(isAdbRootEnabled = enabled) }
             }
         }
     }

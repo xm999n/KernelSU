@@ -52,6 +52,7 @@ class MainActivityViewModel(
             enableSwipeDismiss = settingRepo.enableSwipeDismiss,
             pagerInterceptionMode = settingRepo.pagerInterceptionMode,
             moduleDescriptionMaxLines = settingRepo.moduleDescriptionMaxLines,
+            blockScreenshots = settingRepo.blockScreenshots,
             uiMode = UiMode.fromValue(settingRepo.uiMode),
         )
     }
@@ -70,6 +71,7 @@ class MainActivityViewModel(
             "enable_navigation_badge",
             "enable_swipe_dismiss",
             "pager_interception_mode",
+            "block_screenshots",
             "ui_mode",
         )
     }

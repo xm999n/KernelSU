@@ -43,7 +43,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.data.registry.RegistryUrls
 import me.weishu.kernelsu.ui.component.markdown.MarkdownContent
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -271,11 +270,9 @@ internal fun GlassConfirmDialog(
                 content = {
                     visuals.content?.let { content ->
                         when {
-                            // Registry content (and any HTML, which only comes from the registry) is rendered locked down.
-                        visuals.isRestricted || visuals.isHtml -> MarkdownContent(
+                        visuals.isHtml -> MarkdownContent(
                             content = content,
-                            isMarkdown = !visuals.isHtml,
-                            restrictedBaseUrl = RegistryUrls.DEFAULT_BASE_URL,
+                            isMarkdown = false,
                         )
                         visuals.isMarkdown -> MarkdownContent(content = content, isMarkdown = true)
                         else -> Text(text = content)

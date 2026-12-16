@@ -15,7 +15,7 @@
 // needs nothing maintained on our side.
 //
 // The list is supplied via the `block_modules=name1,name2,...` module param,
-// which flows in through ksu_config (boot-patch / boot-patch-v2) or the kernel
+// which flows in through ksu_config or the kernel
 // cmdline (built-in). Names use the kernel form (underscores, e.g.
 // `oplus_secure_guard`).
 //

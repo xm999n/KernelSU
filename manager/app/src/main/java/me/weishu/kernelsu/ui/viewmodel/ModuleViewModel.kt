@@ -30,9 +30,6 @@ import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.Module
 import me.weishu.kernelsu.data.model.ModuleUpdateInfo
-import me.weishu.kernelsu.data.registry.UpdateVerification
-import me.weishu.kernelsu.data.repository.ModuleRepoRepository
-import me.weishu.kernelsu.data.repository.ModuleRepoRepositoryImpl
 import me.weishu.kernelsu.data.repository.ModuleRepository
 import me.weishu.kernelsu.data.repository.ModuleRepositoryImpl
 import me.weishu.kernelsu.data.repository.SettingsRepository
@@ -57,7 +54,6 @@ import me.weishu.kernelsu.ui.util.uninstallModule as uninstallModuleUtil
 class ModuleViewModel(
     private val repo: ModuleRepository = ModuleRepositoryImpl(),
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl(),
-    private val registryRepo: ModuleRepoRepository = ModuleRepoRepositoryImpl(),
     private val listDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
@@ -417,18 +413,7 @@ class ModuleViewModel(
         val job = coroutineContext.job
         confirmationJob = job
         try {
-            val verification = registryRepo.resolveUpdate(
-                moduleId = module.id,
-                updateJsonUrl = module.updateJson,
-                zipUrl = updateInfo.downloadUrl,
-                versionCode = updateInfo.versionCode,
-            )
-            if (verification is UpdateVerification.Rejected) {
-                Log.w(TAG, "refusing update of ${module.id}: ${verification.reason}")
-                emitEffect(ModuleEffect.Toast(ksuApp.getString(R.string.module_update_unverifiable, module.name)))
-                return@coroutineScope
-            }
-            val dialogState = buildUpdateConfirmDialogState(module, updateInfo, verification)
+            val dialogState = buildUpdateConfirmDialogState(module, updateInfo)
             _uiState.update { it.copy(confirmDialogState = dialogState) }
         } finally {
             if (confirmationJob === job) confirmationJob = null
@@ -520,49 +505,16 @@ class ModuleViewModel(
     private suspend fun buildUpdateConfirmDialogState(
         module: Module,
         updateInfo: ModuleUpdateInfo,
-        verification: UpdateVerification,
     ): ModuleConfirmDialogState {
         val res = ksuApp.resources
         val changelogUrl = updateInfo.changelog
 
         var changelog = ""
         var html = false
-        // Registry-hosted content is always shown in the restricted (JavaScript-off) renderer.
-        var restricted = false
 
         withContext(Dispatchers.IO) {
-            if (verification is UpdateVerification.Registry) {
-                // A registry release: only ever show the registry's own release notes.
-                verification.release.changelogHtml?.takeIf { it.isNotBlank() }?.let {
-                    changelog = it
-                    html = true
-                    restricted = true
-                }
-                if (changelog.isBlank() && registryRepo.isRegistryUrl(changelogUrl)) {
-                    registryRepo.fetchRegistryText(changelogUrl)?.let {
-                        changelog = it
-                        restricted = true
-                    }
-                }
-                return@withContext
-            }
             if (changelogUrl.isBlank()) return@withContext
             if (changelogUrl.startsWith("#") && changelogUrl.contains('@')) {
-                val parts = changelogUrl.substring(1).split('@', limit = 2)
-                if (parts.size == 2) {
-                    registryRepo.fetchChangelogHtml(parts[0], parts[1])?.let {
-                        changelog = it
-                        html = true
-                        restricted = true
-                    }
-                }
-                return@withContext
-            }
-            if (registryRepo.isRegistryUrl(changelogUrl)) {
-                registryRepo.fetchRegistryText(changelogUrl)?.let {
-                    changelog = it
-                    restricted = true
-                }
                 return@withContext
             }
             changelog = runCatching {
@@ -575,19 +527,16 @@ class ModuleViewModel(
             }
         }
 
-        val registry = verification as? UpdateVerification.Registry
         return ModuleConfirmDialogState(
             request = ModuleConfirmRequest.Update(
                 module = module,
-                downloadUrl = registry?.zipUrl ?: updateInfo.downloadUrl,
+                downloadUrl = updateInfo.downloadUrl,
                 fileName = "${module.name}-${updateInfo.version}.zip",
-                expected = registry?.expected,
             ),
             title = if (changelog.isNotBlank()) res.getString(R.string.module_changelog) else res.getString(R.string.module_update),
             content = changelog.ifBlank { res.getString(R.string.module_start_downloading).format(module.name) },
             markdown = changelog.isNotBlank() && !html,
             html = changelog.isNotBlank() && html,
-            restricted = changelog.isNotBlank() && restricted,
             confirm = res.getString(R.string.module_update),
         )
     }

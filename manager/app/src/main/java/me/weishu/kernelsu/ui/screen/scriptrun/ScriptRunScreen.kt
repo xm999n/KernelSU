@@ -55,7 +55,7 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val uiMode = LocalUiMode.current
     val scope = rememberCoroutineScope()
-    val viewModel = viewModel<ScriptRunViewModel>(key = "script-run-${arg.uri}-${arg.registryId}")
+    val viewModel = viewModel<ScriptRunViewModel>(key = "script-run-${arg.uri}")
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val visit = rememberSaveable { UUID.randomUUID().toString() }
